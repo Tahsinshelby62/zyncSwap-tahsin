@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { defineChain } from "viem";
 import type { ApiConfig } from "./types";
 import { ConfigProvider } from "./context/ConfigContext";
+import { AuthProvider, useAuth } from "./context/AuthContext";
 import { MarketsStreamProvider } from "./context/MarketsStreamContext";
 import { PaperTradeProvider } from "./context/PaperTradeContext";
 import { FavoritesProvider } from "./context/FavoritesContext";
@@ -16,15 +17,19 @@ import { HomePage } from "./pages/HomePage";
 import { MarketsPage } from "./pages/MarketsPage";
 import { TradePage } from "./pages/TradePage";
 import { DocsPage } from "./pages/DocsPage";
+import { LoginPage } from "./pages/LoginPage";
+import { RegisterPage } from "./pages/RegisterPage";
 
 function apiBase(): string {
   return import.meta.env.VITE_API_URL?.replace(/\/$/, "") ?? "";
 }
 
-async function loadConfig(): Promise<ApiConfig> {
+async function loadConfig(token: string): Promise<ApiConfig> {
   const base = apiBase();
   const url = base ? `${base}/api/v1/config` : "/api/v1/config";
-  const res = await fetch(url);
+  const res = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
   if (!res.ok) throw new Error(`config ${res.status}`);
   return res.json() as Promise<ApiConfig>;
 }
@@ -40,19 +45,29 @@ function Loading() {
   );
 }
 
-export default function App() {
+/** Authenticated app shell — loads config with JWT then renders protected routes */
+function AuthenticatedApp() {
+  const { token, logout } = useAuth();
   const [cfg, setCfg] = useState<ApiConfig | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    loadConfig()
+    if (!token) return;
+    setCfg(null);
+    setLoadError(null);
+    loadConfig(token)
       .then(setCfg)
-      .catch(() =>
+      .catch((err) => {
+        // If token is expired/invalid, force logout
+        if (err.message?.includes("403") || err.message?.includes("401")) {
+          logout();
+          return;
+        }
         setLoadError(
           "Could not load API config. Make sure the server is running (`npm run server:dev`) on port 3001.",
-        ),
-      );
-  }, []);
+        );
+      });
+  }, [token, logout]);
 
   if (loadError) {
     return (
@@ -80,25 +95,57 @@ export default function App() {
         <FavoritesProvider>
           <MarketsStreamProvider>
             <PaperTradeProvider>
-              <BrowserRouter>
-                <Routes>
-                  <Route element={<AppLayout />}>
-                    <Route path="/" element={<HomePage />} />
-                    <Route path="/swap" element={<SwapPage />} />
-                    <Route path="/limit" element={<LimitPage />} />
-                    <Route path="/buy" element={<BuyPage />} />
-                    <Route path="/sell" element={<SellPage />} />
-                    <Route path="/markets" element={<MarketsPage />} />
-                    <Route path="/trade/:marketId" element={<TradePage />} />
-                    <Route path="/trade" element={<Navigate to="/trade/btc-usdt" replace />} />
-                    <Route path="/docs" element={<DocsPage />} />
-                  </Route>
-                </Routes>
-              </BrowserRouter>
+              <Routes>
+                <Route element={<AppLayout />}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/swap" element={<SwapPage />} />
+                  <Route path="/limit" element={<LimitPage />} />
+                  <Route path="/buy" element={<BuyPage />} />
+                  <Route path="/sell" element={<SellPage />} />
+                  <Route path="/markets" element={<MarketsPage />} />
+                  <Route path="/trade/:marketId" element={<TradePage />} />
+                  <Route path="/trade" element={<Navigate to="/trade/btc-usdt" replace />} />
+                  <Route path="/docs" element={<DocsPage />} />
+                </Route>
+                {/* Redirect auth routes to home when already logged in */}
+                <Route path="/login" element={<Navigate to="/" replace />} />
+                <Route path="/register" element={<Navigate to="/" replace />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
             </PaperTradeProvider>
           </MarketsStreamProvider>
         </FavoritesProvider>
       </WalletProvider>
     </ConfigProvider>
+  );
+}
+
+/** Routes shown when NOT authenticated */
+function UnauthenticatedRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="*" element={<Navigate to="/login" replace />} />
+    </Routes>
+  );
+}
+
+/** Root component that decides auth vs unauth */
+function AppRouter() {
+  const { user, loading } = useAuth();
+
+  if (loading) return <Loading />;
+
+  return user ? <AuthenticatedApp /> : <UnauthenticatedRoutes />;
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRouter />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }

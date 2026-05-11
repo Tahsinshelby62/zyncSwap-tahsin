@@ -182,7 +182,7 @@ app.get("/api/v1/config", authMiddleware, (_req, res) => {
   });
 });
 
-app.get("/api/v1/wallets/:address/zync-balance", async (req, res) => {
+app.get("/api/v1/wallets/:address/zync-balance", authMiddleware, async (req, res) => {
   const r = await getZyncBalance(state, req.params.address, {
     min_wei:
       typeof req.query.min_wei === "string" ? req.query.min_wei : undefined,
@@ -190,7 +190,7 @@ app.get("/api/v1/wallets/:address/zync-balance", async (req, res) => {
   sendApi(res, r);
 });
 
-app.get("/api/v1/swap/quote", async (req, res) => {
+app.get("/api/v1/swap/quote", authMiddleware, async (req, res) => {
   const q = {
     amount_in: String(req.query.amount_in ?? ""),
     from: String(req.query.from ?? ""),
@@ -214,11 +214,11 @@ app.get("/api/v1/swap/quote", async (req, res) => {
   return res.status(r.status).json(r.json);
 });
 
-app.get("/api/v1/markets", (_req, res) => {
+app.get("/api/v1/markets", authMiddleware, (_req, res) => {
   res.json(markets.overview());
 });
 
-app.get("/api/v1/markets/:id", async (req, res) => {
+app.get("/api/v1/markets/:id", authMiddleware, async (req, res) => {
   const id = req.params.id;
   const d = markets.detail(id);
   if (!d) {
@@ -234,7 +234,7 @@ app.get("/api/v1/markets/:id", async (req, res) => {
   res.json(d);
 });
 
-app.get("/api/v1/orders", async (req, res) => {
+app.get("/api/v1/orders", authMiddleware, async (req, res) => {
   const marketId =
     typeof req.query.market_id === "string" ? req.query.market_id : undefined;
   const openOnly =
@@ -250,7 +250,7 @@ app.get("/api/v1/orders", async (req, res) => {
   });
 });
 
-app.post("/api/v1/orders", async (req, res) => {
+app.post("/api/v1/orders", authMiddleware, async (req, res) => {
   const body = req.body ?? {};
   const sideRaw = String(body.side ?? "").toLowerCase();
   const side = sideRaw === "buy" ? "buy" : sideRaw === "sell" ? "sell" : null;
@@ -320,7 +320,7 @@ app.post("/api/v1/orders", async (req, res) => {
   }
 });
 
-app.delete("/api/v1/orders/:id", async (req, res) => {
+app.delete("/api/v1/orders/:id", authMiddleware, async (req, res) => {
   let id = req.params.id?.trim();
   if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
     return res.status(400).type("text/plain").send("invalid order id");
@@ -365,7 +365,7 @@ export const connectDB = async () => {
 
 console.log("Auth routes loaded");
 // Register
-app.post("/register", async (req, res) => {
+app.post("/api/auth/register", async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -389,7 +389,7 @@ app.post("/register", async (req, res) => {
 });
 
 // Login
-app.post("/login", async (req, res) => {
+app.post("/api/auth/login", async (req, res) => {
   try {
     const { email, password } = req.body;
 
@@ -415,7 +415,7 @@ app.post("/login", async (req, res) => {
 });
 
 // Logout (client-side clears token)
-app.post("/logout", (req, res) => {
+app.post("/api/auth/logout", (req, res) => {
   // With JWT, logout is handled client-side by deleting the token.
   res.json({ message: "Logged out successfully" });
 });

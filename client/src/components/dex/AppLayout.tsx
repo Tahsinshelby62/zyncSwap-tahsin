@@ -1,11 +1,13 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { WalletBar } from "../WalletBar";
 import { useConfig } from "../../context/ConfigContext";
+import { useAuth } from "../../context/AuthContext";
 import { MarketTicker } from "./MarketTicker";
 import { WalletConnectModal } from "../WalletConnectModal";
 
 export function AppLayout() {
   const cfg = useConfig();
+  const { user, logout } = useAuth();
   const loc = useLocation();
   const tradeActive = loc.pathname.startsWith("/trade");
 
@@ -69,7 +71,28 @@ export function AppLayout() {
             </NavLink>
           </nav>
         </div>
-        <WalletBar expectedChainId={cfg.chain_id} />
+        <div className="flex items-center gap-3">
+          <WalletBar expectedChainId={cfg.chain_id} />
+          {user && (
+            <div className="flex items-center gap-2 ml-2 pl-3 border-l border-white/[0.1]">
+              <span className="hidden sm:inline text-xs text-white/40 max-w-[120px] truncate" title={user.email}>
+                {user.email}
+              </span>
+              <button
+                type="button"
+                onClick={logout}
+                title="Logout"
+                className="flex items-center justify-center h-8 w-8 rounded-lg border border-white/[0.1] bg-white/[0.04] text-white/50 hover:text-red-400 hover:bg-red-400/10 hover:border-red-400/30 transition-all"
+              >
+                <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
       </header>
 
       <Outlet />
